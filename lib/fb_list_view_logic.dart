@@ -12,14 +12,10 @@ enum FBTypes {
   realtimeDatabase,
 
   /// Cloud Firestore type.
-  cloudFirestore
+  cloudFirestore,
 }
 
-enum FetchingAs {
-  newData,
-  firstPage,
-  nextPage,
-}
+enum FetchingAs { newData, firstPage, nextPage }
 
 /// View logic for managing list Firebase fetches and pagination.
 class FBListViewLogic<T extends Model> extends ViewLogic
@@ -89,10 +85,7 @@ class FBListViewLogic<T extends Model> extends ViewLogic
   /// then can be modified.
   /// Return the new list object that has
   /// been modified.
-  final Future<List<T?>> Function(
-    List<T?>,
-    FetchingAs,
-  )? itemsAfterFetch;
+  final Future<List<T?>> Function(List<T?>, FetchingAs)? itemsAfterFetch;
 
   /* -------------------------------- Firestore ------------------------------- */
 
@@ -103,9 +96,10 @@ class FBListViewLogic<T extends Model> extends ViewLogic
   _fs.Query<Object?>? fsQuery;
   void setFsQuery(_fs.Query<Object?>? query) {
     assert(
-        fsQuery != null,
-        "fsQuery can only be re-initialize if you are using fsQuery in the first place." +
-            " Check if you are using fsQuery when you are first initializing it.");
+      fsQuery != null,
+      "fsQuery can only be re-initialize if you are using fsQuery in the first place." +
+          " Check if you are using fsQuery when you are first initializing it.",
+    );
     if (query == null) return;
     this.fsQuery = query;
   }
@@ -137,9 +131,10 @@ class FBListViewLogic<T extends Model> extends ViewLogic
   _db.Query? dbQuery;
   void setDbQuery(_db.Query? query) {
     assert(
-        dbQuery != null,
-        "dbQuery can only be re-initialize if you are using dbQuery in the first place." +
-            " Check if you are using dbQuery when you are first initializing it.");
+      dbQuery != null,
+      "dbQuery can only be re-initialize if you are using dbQuery in the first place." +
+          " Check if you are using dbQuery when you are first initializing it.",
+    );
     if (query == null) return;
     this.dbQuery = query;
   }
@@ -183,14 +178,14 @@ class FBListViewLogic<T extends Model> extends ViewLogic
     this.disableConcurrentFetch = false,
     this.whenRefresh,
     this.itemsAfterFetch,
-  })  : _type = FBTypes.cloudFirestore,
-        assert(forEachSnap != null),
-        this.dbQuery = null,
-        this.forEachJson = null,
-        this.dbReference = null,
-        this.onNextQuery = null,
-        this.dbListen = null,
-        this.numberOfFirstFetch = limitBy;
+  }) : _type = FBTypes.cloudFirestore,
+       assert(forEachSnap != null),
+       this.dbQuery = null,
+       this.forEachJson = null,
+       this.dbReference = null,
+       this.onNextQuery = null,
+       this.dbListen = null,
+       this.numberOfFirstFetch = limitBy;
 
   /// List view for Firebase DB
   FBListViewLogic.realtimeDatabase({
@@ -213,13 +208,13 @@ class FBListViewLogic<T extends Model> extends ViewLogic
     this.disableConcurrentFetch = false,
     this.whenRefresh,
     this.itemsAfterFetch,
-  })  : assert(!(dbQuery == null && dbReference == null)),
-        assert(forEachJson != null),
-        _type = FBTypes.realtimeDatabase,
-        this.fsQuery = null,
-        this.forEachSnap = null,
-        this.fsListen = null,
-        this.numberOfFirstFetch = 1;
+  }) : assert(!(dbQuery == null && dbReference == null)),
+       assert(forEachJson != null),
+       _type = FBTypes.realtimeDatabase,
+       this.fsQuery = null,
+       this.forEachSnap = null,
+       this.fsListen = null,
+       this.numberOfFirstFetch = 1;
 
   /* -------------------------------- Lifecycle ------------------------------- */
 
@@ -229,15 +224,17 @@ class FBListViewLogic<T extends Model> extends ViewLogic
     this.init(orderBy: orderBy, presortOnItemsAdded: presortOnItemsAdded);
     _refreshController = RefreshController();
 
-    _status(false).then((_) {
-      _pagingController.addPageRequestListener((pageKey) {
-        if (_isFirstFetchCompleted) _fetchPage();
-      });
+    _status(false)
+        .then((_) {
+          _pagingController.addPageRequestListener((pageKey) {
+            if (_isFirstFetchCompleted) _fetchPage();
+          });
 
-      if (!this.isManualFetch) initFetch();
-    }).catchError((err) {
-      if (onFirstFetchCatch != null) onFirstFetchCatch!(err);
-    });
+          if (!this.isManualFetch) initFetch();
+        })
+        .catchError((err) {
+          if (onFirstFetchCatch != null) onFirstFetchCatch!(err);
+        });
 
     /// Fetch initialization if user is using infinite scroll pagination.
   }
@@ -298,8 +295,9 @@ class FBListViewLogic<T extends Model> extends ViewLogic
   /// This if user wants to use the infinite scroll pagination
   /// package.
   PagingController<int, T> get pagingController => _pagingController;
-  final PagingController<int, T> _pagingController =
-      PagingController(firstPageKey: 0);
+  final PagingController<int, T> _pagingController = PagingController(
+    firstPageKey: 0,
+  );
 
   /// The refresh controller for smart refresher.
   RefreshController? get refreshController => _refreshController;
@@ -383,8 +381,10 @@ class FBListViewLogic<T extends Model> extends ViewLogic
   /// Add Firebase Database Real-time items.
   Future<void> addFirebaseItems(_db.DatabaseEvent event) async {
     var newItems = [
-      await forEachJson!(event.snapshot.key,
-          Map<String, dynamic>.from(event.snapshot.value as Map? ?? {})),
+      await forEachJson!(
+        event.snapshot.key,
+        Map<String, dynamic>.from(event.snapshot.value as Map? ?? {}),
+      ),
     ];
 
     if (itemsAfterFetch != null)
@@ -404,21 +404,21 @@ class FBListViewLogic<T extends Model> extends ViewLogic
   }
 
   Future<void> _realtimeDatabaseListen() async {
-    _realtimeDatabaseSubscriptionOnAdded =
-        (dbReference?.limitToLast(1) ?? dbQuery)
-            ?.onChildAdded
-            .listen((event) async {
-      if (super.isDisposed) return;
-      await _updateRealtimeData(event);
-    });
+    _realtimeDatabaseSubscriptionOnAdded = (dbReference?.limitToLast(1) ??
+            dbQuery)
+        ?.onChildAdded
+        .listen((event) async {
+          if (super.isDisposed) return;
+          await _updateRealtimeData(event);
+        });
 
-    _realtimeDatabaseSubscriptionOnChanged =
-        (dbReference?.limitToLast(1) ?? dbQuery)
-            ?.onChildChanged
-            .listen((event) async {
-      if (super.isDisposed) return;
-      await _updateRealtimeData(event);
-    });
+    _realtimeDatabaseSubscriptionOnChanged = (dbReference?.limitToLast(1) ??
+            dbQuery)
+        ?.onChildChanged
+        .listen((event) async {
+          if (super.isDisposed) return;
+          await _updateRealtimeData(event);
+        });
   }
 
   _fs.Query? _firestoreQuery() {
@@ -439,15 +439,18 @@ class FBListViewLogic<T extends Model> extends ViewLogic
   Future<void> addFirestoreItems(_fs.QuerySnapshot data) async {
     if (!this.disableConcurrentFetch) {
       var newItems = List<T?>.from(
-          await Future.wait<T?>(data.docChanges.map((docChange) async {
+        await Future.wait<T?>(
+          data.docChanges.map((docChange) async {
             try {
               return await forEachSnap!(docChange.doc);
             } catch (err) {
               _printErr(err, isItem: true);
               return null;
             }
-          })),
-          growable: true);
+          }),
+        ),
+        growable: true,
+      );
 
       if (itemsAfterFetch != null)
         newItems = await itemsAfterFetch!(newItems, FetchingAs.newData);
@@ -470,8 +473,9 @@ class FBListViewLogic<T extends Model> extends ViewLogic
   }
 
   Future<void> _cloudFirestoreListen() async {
-    _cloudFirestoreSubscription =
-        _firestoreQuery()?.snapshots().listen((data) async {
+    _cloudFirestoreSubscription = _firestoreQuery()?.snapshots().listen((
+      data,
+    ) async {
       try {
         if (super.isDisposed) return;
         if (!this.withoutNewItemsToList) await this.addFirestoreItems(data);
@@ -491,28 +495,36 @@ class FBListViewLogic<T extends Model> extends ViewLogic
       var query =
           dbQuery ?? dbReference!.orderByKey().limitToLast(this.limitBy);
       if (isNext)
-        query = this.onNextQuery != null
-            ? this.onNextQuery!(query, getItems<T>())
-            : query.endAt(getItems<T>().last!.id);
+        query =
+            this.onNextQuery != null
+                ? this.onNextQuery!(query, getItems<T>())
+                : query.endAt(getItems<T>().last!.id);
       var snap = await query.once();
-      var jsonObj =
-          Map<String, dynamic>.from(snap.snapshot.value as Map? ?? {});
+      var jsonObj = Map<String, dynamic>.from(
+        snap.snapshot.value as Map? ?? {},
+      );
 
       if (!this.disableConcurrentFetch) {
-        data = await Future.wait<T?>(jsonObj.entries.toList().map((each) async {
-          try {
-            return await forEachJson!(
-                each.key, Map<String, dynamic>.from(each.value ?? {}));
-          } catch (err) {
-            _printErr(err, isItem: true);
-            return null;
-          }
-        }));
+        data = await Future.wait<T?>(
+          jsonObj.entries.toList().map((each) async {
+            try {
+              return await forEachJson!(
+                each.key,
+                Map<String, dynamic>.from(each.value ?? {}),
+              );
+            } catch (err) {
+              _printErr(err, isItem: true);
+              return null;
+            }
+          }),
+        );
       } else {
         for (final each in jsonObj.entries.toList()) {
           try {
             final item = await forEachJson!(
-                each.key, Map<String, dynamic>.from(each.value ?? {}));
+              each.key,
+              Map<String, dynamic>.from(each.value ?? {}),
+            );
             if (item != null) data.add(item);
           } catch (err) {
             _printErr(err, isItem: true);
@@ -547,14 +559,16 @@ class FBListViewLogic<T extends Model> extends ViewLogic
         query = query!.startAfterDocument(_lastSnap!);
       var doc = await query!.get();
       _lastSnap = doc.docs.last;
-      data = await Future.wait<T?>(doc.docs.map((snap) async {
-        try {
-          return await forEachSnap!(snap);
-        } catch (err) {
-          _printErr(err, isItem: true);
-          return null;
-        }
-      }));
+      data = await Future.wait<T?>(
+        doc.docs.map((snap) async {
+          try {
+            return await forEachSnap!(snap);
+          } catch (err) {
+            _printErr(err, isItem: true);
+            return null;
+          }
+        }),
+      );
     } catch (err) {
       if (onFetchCatch != null) await onFetchCatch!(err);
       _printErr(err);
@@ -577,9 +591,12 @@ class FBListViewLogic<T extends Model> extends ViewLogic
     if (err == null) return;
     var message = isItem ? 'item' : 'list';
     Result.hasError(
-        clientMessage: 'Could not fetch $message.',
-        errorType: ErrorTypes.server,
-        devMessage: Log.asString(
-            this, 'Could not get $message. Returning empty. Err -> $err'));
+      clientMessage: 'Could not fetch $message.',
+      errorType: ErrorTypes.server,
+      devMessage: Log.asString(
+        this,
+        'Could not get $message. Returning empty. Err -> $err',
+      ),
+    );
   }
 }

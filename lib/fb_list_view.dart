@@ -9,6 +9,7 @@ import 'package:cloud_firestore/cloud_firestore.dart' as _fs;
 import 'package:firebase_database/firebase_database.dart' as _db;
 import 'package:provider_skeleton/provider_skeleton.dart';
 import 'package:fb_list_view/fb_list_view_logic.dart';
+import 'package:flutter/src/material/refresh_indicator.dart' as _ri;
 
 /// The list view type that can be used.
 enum _Type { realtimeDatabase, cloudFirestore }
@@ -191,7 +192,9 @@ class FBListView<T extends Model> extends StatefulWidget {
   final int limitBy;
 
   final Widget Function(FBListViewLogic<T>? logic, Widget child)?
-      wrappedBuilder;
+  wrappedBuilder;
+
+  final bool isWeb;
 
   /* ------------------------------- Constructor ------------------------------ */
 
@@ -230,13 +233,14 @@ class FBListView<T extends Model> extends StatefulWidget {
     this.itemsAfterFetch,
     this.limitBy = 15,
     this.wrappedBuilder,
-  })  : _type = _Type.cloudFirestore,
-        assert(forEachSnap != null),
-        this.dbQuery = null,
-        this.forEachJson = null,
-        this.dbReference = null,
-        this.onNextQuery = null,
-        this.dbListen = null;
+    this.isWeb = false,
+  }) : _type = _Type.cloudFirestore,
+       assert(forEachSnap != null),
+       this.dbQuery = null,
+       this.forEachJson = null,
+       this.dbReference = null,
+       this.onNextQuery = null,
+       this.dbListen = null;
 
   /// List view for Firebase DB
   FBListView.realtimeDatabase({
@@ -275,40 +279,41 @@ class FBListView<T extends Model> extends StatefulWidget {
     this.itemsAfterFetch,
     this.limitBy = 15,
     this.wrappedBuilder,
-  })  : assert(!(dbQuery == null && dbReference == null)),
-        assert(forEachJson != null),
-        _type = _Type.realtimeDatabase,
-        this.fsQuery = null,
-        this.forEachSnap = null,
-        this.fsListen = null;
+    this.isWeb = false,
+  }) : assert(!(dbQuery == null && dbReference == null)),
+       assert(forEachJson != null),
+       _type = _Type.realtimeDatabase,
+       this.fsQuery = null,
+       this.forEachSnap = null,
+       this.fsListen = null;
 
   /// Water drop material header with
   /// the sliver.
   static Widget waterDropMaterialHeader({
     Color color = Colors.black,
     Color backgroundColor = Colors.white,
-  }) =>
-      WaterDropMaterialHeader(backgroundColor: backgroundColor, color: color);
+  }) => WaterDropMaterialHeader(backgroundColor: backgroundColor, color: color);
 
   /// The header of when refreshing a page.
   static Widget waterDropHeader({
     Color color = Colors.black,
     Color backgroundColor = Colors.white,
-  }) =>
-      WaterDropHeader(
-          waterDropColor: backgroundColor,
-          idleIcon: Icon(Icons.autorenew, size: 15, color: color));
+  }) => WaterDropHeader(
+    waterDropColor: backgroundColor,
+    idleIcon: Icon(Icons.autorenew, size: 15, color: color),
+  );
 
   /// The footer of when paginating to the next page.
-  static Widget emptyFooter() => CustomFooter(builder: (context, status) {
-        if (status == LoadStatus.loading)
-          return Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Container(child: CircularProgressIndicator())
-              ]);
-        return Container();
-      });
+  static Widget emptyFooter() => CustomFooter(
+    builder: (context, status) {
+      if (status == LoadStatus.loading)
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[Container(child: CircularProgressIndicator())],
+        );
+      return Container();
+    },
+  );
 
   @override
   _FBListViewState<T> createState() => _FBListViewState<T>();
@@ -396,41 +401,70 @@ class _FBListViewState<T extends Model> extends State<FBListView<T>> {
       return this.widget.loaderWidget ?? Container();
     if (isEmptyWidget || this.widget.debugEmptyWidget)
       return this.widget.onEmptyWidget ?? Container();
+    if (this.widget.isWeb)
+      return _ri.RefreshIndicator(
+        onRefresh: () async => await model.onRefresh(),
+        displacement:
+            widget.headerWidget != null
+                ? 60.0
+                : 40.0, // optional, mimics header height
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (ScrollNotification scrollInfo) {
+            // Pull-up loading: similar to enablePullUp
+            if (scrollInfo.metrics.pixels >=
+                    scrollInfo.metrics.maxScrollExtent - 50 &&
+                !model.isLoading) {
+              model.onLoading();
+            }
+            return false;
+          },
+          child: _listViewContent(model.items, isLoading: model.isLoading),
+        ),
+      );
     return SmartRefresher(
-        reverse: this.widget.isReverse,
-        controller: model.refreshController!,
-        enablePullDown: this.widget.isReverse ? false : true,
-        enablePullUp: true,
-        cacheExtent: widget.cacheExtent,
-        header: this.widget.headerWidget?.call(_logic),
-        footer:
-            this.widget.footerWidget?.call(_logic) ?? FBListView.emptyFooter(),
-        onRefresh: () => model.onRefresh(),
-        onLoading: () => model.onLoading(),
-        physics: widget.scrollPhysics,
-        child: _listViewContent(model.items, isLoading: model.isLoading));
+      reverse: this.widget.isReverse,
+      controller: model.refreshController!,
+      enablePullDown: this.widget.isReverse ? false : true,
+      enablePullUp: true,
+      cacheExtent: widget.cacheExtent,
+      header: this.widget.headerWidget?.call(_logic),
+      footer:
+          this.widget.footerWidget?.call(_logic) ?? FBListView.emptyFooter(),
+      onRefresh: () => model.onRefresh(),
+      onLoading: () => model.onLoading(),
+      physics: widget.scrollPhysics,
+      child: _listViewContent(model.items, isLoading: model.isLoading),
+    );
   }
 
   _smartRefresher() => Container(
-      child: WatchState<FBListViewLogic<T>>(
-          logic: _logic, builder: (model) => _listView(model)));
+    child: WatchState<FBListViewLogic<T>>(
+      logic: _logic,
+      builder: (model) => _listView(model),
+    ),
+  );
 
   _sliver(List<Widget> child) =>
       CustomScrollView(controller: this.widget.controller, slivers: child);
 
   _sliverList(List<T> items) => SliverPadding(
-      padding: this.widget.padding!,
-      sliver: SliverList(
-          delegate: SliverChildBuilderDelegate(
-              (context, index) => this.widget.builder(items, index),
-              childCount: items.length)));
+    padding: this.widget.padding!,
+    sliver: SliverList(
+      delegate: SliverChildBuilderDelegate(
+        (context, index) => this.widget.builder(items, index),
+        childCount: items.length,
+      ),
+    ),
+  );
 
   _listViewBuilder(List<T> items) => ListView.builder(
-      physics: widget.scrollPhysics,
-      controller: this.widget.controller,
-      padding: this.widget.padding,
-      itemCount: items.length,
-      itemBuilder: (context, index) => this.widget.builder(items, index));
+    reverse: this.widget.isReverse,
+    physics: widget.scrollPhysics,
+    controller: this.widget.controller,
+    padding: this.widget.padding,
+    itemCount: items.length,
+    itemBuilder: (context, index) => this.widget.builder(items, index),
+  );
 
   _listViewContent(List<T> items, {required bool isLoading}) {
     /// Declare the edge cases.
@@ -450,8 +484,9 @@ class _FBListViewState<T extends Model> extends State<FBListView<T>> {
     //   return this.widget.loaderWidget ?? Container();
 
     if (this.widget.debugEmptyList) return this.widget.onEmptyList;
-    if (/*!this.widget.skipLoaderIfItemExist &&*/ items.length == 0 &&
-        !isLoading) return this.widget.onEmptyList ?? Container();
+    if ( /*!this.widget.skipLoaderIfItemExist &&*/ items.length == 0 &&
+        !isLoading)
+      return this.widget.onEmptyList ?? Container();
 
     if (this.widget.slivers != null)
       return _sliver(this.widget.slivers!(_sliverList(items)));
